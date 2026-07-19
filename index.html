@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Xsara WRC ギア速度計算機</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #0d0e10;
+    --panel: #17181b;
+    --panel-2: #1d1f23;
+    --border: #2a2d31;
+    --text: #e9e7e2;
+    --text-dim: #8b9096;
+    --red: #e0192c;
+    --red-dim: #5c1017;
+    --amber: #e8a33d;
+    --green: #3fae5a;
+    --silver: #c9cdd1;
+  }
+  *{box-sizing:border-box;}
+  html,body{
+    margin:0; padding:0;
+    background:
+      radial-gradient(1200px 600px at 15% -10%, #1a1c1f 0%, var(--bg) 55%),
+      var(--bg);
+    color:var(--text);
+    font-family:'Oswald',sans-serif;
+    letter-spacing:.01em;
+  }
+  .wrap{ max-width:920px; margin:0 auto; padding:28px 20px 48px; }
+
+  .top{
+    display:flex; align-items:flex-end; justify-content:space-between;
+    border-bottom:2px solid var(--border); padding-bottom:14px; margin-bottom:22px;
+    flex-wrap:wrap; gap:10px;
+  }
+  .top .badge{
+    font-family:'JetBrains Mono',monospace; font-size:11px; letter-spacing:.18em;
+    color:var(--red); text-transform:uppercase; margin-bottom:4px;
+  }
+  h1{
+    margin:0; font-size:26px; font-weight:700; letter-spacing:.02em;
+    text-transform:uppercase; color:var(--text);
+  }
+  h1 span{ color:var(--text-dim); font-weight:500; display:block; font-size:.62em; margin-top:2px; }
+  .meta{
+    font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--text-dim);
+    text-align:right; line-height:1.6;
+  }
+
+  @media(max-width:600px){
+    .wrap{ padding:18px 14px 40px; }
+    .top{ flex-direction:column; align-items:flex-start; }
+    h1{ font-size:19px; }
+    h1 span{ font-size:.7em; }
+    .meta{ text-align:left; font-size:10px; }
+  }
+
+  /* shift light strip - signature element */
+  .shiftlight{
+    display:flex; gap:5px; margin-bottom:26px; padding:10px 14px;
+    background:var(--panel); border:1px solid var(--border); border-radius:4px;
+    align-items:center;
+  }
+  .shiftlight .lbl{
+    font-family:'JetBrains Mono',monospace; font-size:10px; color:var(--text-dim);
+    letter-spacing:.15em; margin-right:6px; white-space:nowrap;
+  }
+  .shiftlight .leds{ display:flex; gap:4px; flex:1; }
+  .led{
+    height:16px; flex:1; border-radius:2px; background:#26282c;
+    border:1px solid #333539; transition:background .12s, box-shadow .12s;
+  }
+  .led.on-g{ background:var(--green); box-shadow:0 0 8px rgba(63,174,90,.6); border-color:var(--green); }
+  .led.on-a{ background:var(--amber); box-shadow:0 0 8px rgba(232,163,61,.6); border-color:var(--amber); }
+  .led.on-r{ background:var(--red); box-shadow:0 0 10px rgba(224,25,44,.75); border-color:var(--red); }
+  .rpmreadout{
+    font-family:'JetBrains Mono',monospace; font-size:15px; font-weight:700;
+    color:var(--text); min-width:80px; text-align:right; flex-shrink:0;
+  }
+  .rpmreadout .u{ font-size:10px; color:var(--text-dim); font-weight:400; margin-left:3px;}
+
+  @media(max-width:480px){
+    .shiftlight{ padding:9px 10px; gap:8px; }
+    .shiftlight .lbl{ display:none; }
+    .rpmreadout{ font-size:13px; min-width:64px; }
+    .led{ height:14px; }
+  }
+
+  .controls{
+    display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:10px;
+  }
+  @media(max-width:600px){ .controls{ grid-template-columns:1fr; gap:10px; } .field{ padding:10px 12px; } }
+
+  .field{
+    background:var(--panel); border:1px solid var(--border); border-radius:4px;
+    padding:12px 14px;
+  }
+  .field label{
+    display:block; font-family:'JetBrains Mono',monospace; font-size:10px;
+    letter-spacing:.15em; color:var(--text-dim); text-transform:uppercase; margin-bottom:8px;
+  }
+  select{
+    width:100%; background:var(--panel-2); color:var(--text); border:1px solid var(--border);
+    border-radius:3px; padding:9px 10px; font-family:'JetBrains Mono',monospace; font-size:16px;
+    appearance:none; -webkit-appearance:none;
+    background-image:linear-gradient(45deg, transparent 50%, var(--text-dim) 50%),
+                      linear-gradient(135deg, var(--text-dim) 50%, transparent 50%);
+    background-position: calc(100% - 18px) center, calc(100% - 13px) center;
+    background-size:5px 5px, 5px 5px; background-repeat:no-repeat;
+    cursor:pointer;
+  }
+  select:focus-visible{ outline:2px solid var(--red); outline-offset:1px; }
+
+  .field.wide{ grid-column:1 / -1; }
+  .rpmrow{ display:flex; align-items:center; gap:14px; }
+  input[type=range]{
+    flex:1; -webkit-appearance:none; height:4px; border-radius:2px;
+    background:linear-gradient(90deg, var(--green), var(--amber) 70%, var(--red));
+    outline:none;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none; width:16px; height:16px; border-radius:50%;
+    background:var(--text); border:2px solid var(--bg); cursor:pointer;
+    box-shadow:0 0 0 1px var(--border);
+  }
+  input[type=range]:focus-visible{ outline:2px solid var(--red); outline-offset:4px; }
+
+  table.gears{
+    width:100%; border-collapse:collapse; margin-top:20px;
+    background:var(--panel); border:1px solid var(--border); border-radius:4px; overflow:hidden;
+  }
+  table.gears th{
+    text-align:left; font-family:'JetBrains Mono',monospace; font-size:10px;
+    letter-spacing:.15em; text-transform:uppercase; color:var(--text-dim);
+    padding:10px 12px; border-bottom:1px solid var(--border); font-weight:500;
+  }
+  table.gears td{
+    padding:10px 12px; border-bottom:1px solid #202225; vertical-align:middle;
+    font-family:'JetBrains Mono',monospace; font-size:13px;
+  }
+  table.gears tr:last-child td{ border-bottom:none; }
+  .gearnum{ font-family:'Oswald',sans-serif; font-weight:700; font-size:16px; color:var(--silver); }
+  .ratiocol{ color:var(--text-dim); white-space:nowrap; }
+  .speedval{ font-weight:700; font-size:15px; color:var(--text); white-space:nowrap; }
+  .bartrack{ background:#26282c; border-radius:2px; height:10px; width:100%; overflow:hidden; }
+  .barfill{ height:100%; background:linear-gradient(90deg, var(--red-dim), var(--red)); border-radius:2px; }
+  .barcell{ min-width:110px; }
+
+  @media(max-width:600px){
+    table.gears thead{ display:none; }
+    table.gears, table.gears tbody{ display:block; }
+    table.gears tr{
+      display:grid;
+      grid-template-columns:auto 1fr auto;
+      grid-template-areas:
+        "num ratio speed"
+        "bar bar bar";
+      align-items:center; column-gap:10px; row-gap:6px;
+      padding:12px 12px; border-bottom:1px solid #202225;
+    }
+    table.gears td{ padding:0; border-bottom:none; }
+    table.gears td:nth-child(1){ grid-area:num; }
+    table.gears td:nth-child(2){ grid-area:ratio; font-size:12px; }
+    table.gears td:nth-child(3){ grid-area:bar; }
+    table.gears td:nth-child(4){ grid-area:speed; justify-self:end; }
+  }
+
+  .footnote{
+    margin-top:18px; font-size:12px; color:var(--text-dim); line-height:1.7;
+    border-top:1px solid var(--border); padding-top:14px;
+  }
+  .footnote b{ color:var(--text); font-weight:500; }
+  .footnote code{ font-family:'JetBrains Mono',monospace; background:var(--panel-2); padding:1px 5px; border-radius:2px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="top">
+    <div>
+      <div class="badge">Rally Telemetry Tool</div>
+      <h1>CITROËN XSARA WRC <span>/ ギア最高速シミュレーター</span></h1>
+    </div>
+    <div class="meta">
+      実測基準: GearSet 5・センターデフ 39/24<br>
+      3速 @ 7500rpm = 126 km/h
+    </div>
+  </div>
+
+  <div class="shiftlight">
+    <span class="lbl">ENGINE RPM</span>
+    <div class="leds" id="leds"></div>
+    <div class="rpmreadout"><span id="rpmNum">7500</span><span class="u">RPM</span></div>
+  </div>
+
+  <div class="controls">
+    <div class="field">
+      <label for="gearSetSel">ギアセット (GearSet)</label>
+      <select id="gearSetSel"></select>
+    </div>
+    <div class="field">
+      <label for="cdSel">センターデフ比 (Centre Diff)</label>
+      <select id="cdSel"></select>
+    </div>
+    <div class="field wide">
+      <label for="rpmSlider">エンジン回転数 (レブリミット 7500rpm)</label>
+      <div class="rpmrow">
+        <input type="range" id="rpmSlider" min="1000" max="7500" step="50" value="7500">
+      </div>
+    </div>
+  </div>
+
+  <table class="gears">
+    <thead>
+      <tr>
+        <th>Gear</th>
+        <th>Ratio</th>
+        <th style="width:45%">Max Speed</th>
+        <th style="text-align:right">km/h</th>
+      </tr>
+    </thead>
+    <tbody id="gearRows"></tbody>
+  </table>
+
+  <div class="footnote">
+    <b>計算方法:</b> GearSet 5・センターデフ比 39/24・3速(22/14)にて「7500rpmで126km/h」という実測値から係数 <code>K = 321.75</code> を算出。
+    速度はエンジン回転数に比例し、ギア比・センターデフ比に反比例するという関係
+    <code>speed = K × (RPM / 7500) / (ギア比 × センターデフ比)</code> を用いて、全組み合わせを逆算しています。<br>
+    タイヤ外径・前後配分・空気抵抗などの影響は実測値の中に暗黙的に含まれているため個別には考慮していません。
+    高いギアほど実際の最高速は空力・パワー不足により理論値を下回る場合があります。
+  </div>
+
+</div>
+
+<script>
+// exact gear ratio fractions [num, den] per gear set
+const gearSets = {
+  "1": [[37,12],[33,14],[28,15],[29,19],[23,18],[25,23]],
+  "2": [[37,12],[33,14],[28,15],[30,20],[26,21],[25,24]],
+  "3": [[38,12],[34,14],[28,15],[30,20],[23,19],[24,24]],
+  "4": [[37,12],[28,13],[28,17],[27,21],[25,24]],
+  "5": [[38,12],[32,15],[22,14],[25,20],[24,23]],
+};
+
+// centre diff ratio options [num, den]
+const centreDiffs = [
+  [39,24],[39,25],[38,25],[38,26],[37,26],[36,26],[35,26],[35,27],[34,27],[35,28]
+];
+
+const K = 321.75; // derived from GearSet5 3rd gear (22/14) @ centre 39/24, 7500rpm = 126km/h
+const REDLINE = 7500;
+
+const gearSetSel = document.getElementById('gearSetSel');
+const cdSel = document.getElementById('cdSel');
+const rpmSlider = document.getElementById('rpmSlider');
+const rpmNum = document.getElementById('rpmNum');
+const gearRows = document.getElementById('gearRows');
+const ledsWrap = document.getElementById('leds');
+
+// build gear set dropdown
+Object.keys(gearSets).forEach(k=>{
+  const opt = document.createElement('option');
+  opt.value = k;
+  opt.textContent = `GearSet ${k} (${gearSets[k].length}速)`;
+  if(k === "5") opt.selected = true;
+  gearSetSel.appendChild(opt);
+});
+
+// build centre diff dropdown
+centreDiffs.forEach((cd,i)=>{
+  const opt = document.createElement('option');
+  opt.value = i;
+  const ratio = (cd[0]/cd[1]).toFixed(3);
+  opt.textContent = `${cd[0]}/${cd[1]}  (${ratio})`;
+  if(cd[0]===39 && cd[1]===24) opt.selected = true;
+  cdSel.appendChild(opt);
+});
+
+// build shift light LEDs (16 segments - reads clearly on mobile widths too)
+const LED_COUNT = 16;
+for(let i=0;i<LED_COUNT;i++){
+  const d = document.createElement('div');
+  d.className = 'led';
+  ledsWrap.appendChild(d);
+}
+const leds = Array.from(ledsWrap.children);
+
+function updateLeds(rpm){
+  const ratio = rpm / REDLINE;
+  const litCount = Math.round(ratio * LED_COUNT);
+  leds.forEach((led, i)=>{
+    led.className = 'led';
+    if(i < litCount){
+      if(i < LED_COUNT*0.55) led.classList.add('on-g');
+      else if(i < LED_COUNT*0.85) led.classList.add('on-a');
+      else led.classList.add('on-r');
+    }
+  });
+}
+
+function speedFor(gearNum, gearDen, cdNum, cdDen, rpm){
+  return K * (rpm/REDLINE) * gearDen * cdDen / (gearNum * cdNum);
+}
+
+function render(){
+  const gsKey = gearSetSel.value;
+  const cd = centreDiffs[parseInt(cdSel.value,10)];
+  const rpm = parseInt(rpmSlider.value,10);
+  rpmNum.textContent = rpm;
+  updateLeds(rpm);
+
+  const gears = gearSets[gsKey];
+  const speeds = gears.map(g => speedFor(g[0], g[1], cd[0], cd[1], rpm));
+  const maxSpeed = Math.max(...speeds, 1);
+
+  gearRows.innerHTML = '';
+  gears.forEach((g, idx)=>{
+    const ratioVal = (g[0]/g[1]);
+    const spd = speeds[idx];
+    const pct = Math.max(2, (spd/maxSpeed)*100);
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><span class="gearnum">${idx+1}</span></td>
+      <td class="ratiocol">${g[0]}/${g[1]} &nbsp;(${ratioVal.toFixed(3)})</td>
+      <td class="barcell"><div class="bartrack"><div class="barfill" style="width:${pct}%"></div></div></td>
+      <td class="speedval" style="text-align:right">${spd.toFixed(1)}</td>
+    `;
+    gearRows.appendChild(tr);
+  });
+}
+
+[gearSetSel, cdSel, rpmSlider].forEach(el=> el.addEventListener('input', render));
+render();
+</script>
+</body>
+</html>
